@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Clock3, PackageCheck, Truck, XCircle } from 'lucide-react'
+import { Check, ClipboardCheck, Clock3, Package, PackageCheck, Truck, XCircle } from 'lucide-react'
 
 import { api, message, useResource } from './state'
 import { ErrorBox, Field, Loading, money, ProductImage, statusText } from './ui'
@@ -15,46 +15,67 @@ export function OrderBadge({ status }) {
   return <span className={'order-badge badge-' + status.toLowerCase()}>{statusText(status)}</span>
 }
 
-const steps = [
-  ['PLACED', 'Placed'],
-  ['PROCESSING', 'Processing'],
-  ['SHIPPED', 'Dispatched'],
+const deliverySteps = [
+  {
+    status: 'PLACED', label: 'Order placed', icon: ClipboardCheck,
+    title: 'Order confirmed', detail: 'We’ve received your order.',
+  },
+  {
+    status: 'PROCESSING', label: 'Processing', icon: Package,
+    title: 'Preparing your order', detail: 'Your items are being packed for dispatch.',
+  },
+  {
+    status: 'SHIPPED', label: 'Shipping', icon: Truck,
+    title: 'Your order is on its way', detail: 'Your package is on its way to the delivery address.',
+  },
+  {
+    status: 'DELIVERED', label: 'Delivered', icon: PackageCheck,
+    title: 'Delivery successful', detail: 'Your order has arrived. Thank you for shopping with TRINETHRA.',
+  },
 ]
+
+const waiting = {
+  title: 'Awaiting payment', detail: 'Your order will be confirmed after payment.', icon: Clock3,
+}
 
 export function OrderTracking({ order }) {
   const status = order.order_status
+  const current = deliverySteps.findIndex(step => step.status === status)
   const delivered = status === 'DELIVERED'
   const cancelled = status === 'CANCELLED'
-  const current = delivered ? 2 : steps.findIndex(([step]) => step === status)
+  const view = cancelled ? {
+    title: 'Order cancelled',
+    detail: order.payment_status === 'EXPIRED' ? 'The checkout time expired before payment.' : 'This order will not be delivered.',
+    icon: XCircle,
+  } : deliverySteps[current] || waiting
+  const StateIcon = view.icon
   const estimate = order.estimated_delivery
+  const updatedAt = order.status_updated_at
 
-  return <section className="panel order-tracking" aria-label="Order tracking" aria-live="polite">
-    <div className="section-title"><h2>Order tracking</h2><OrderBadge status={status} /></div>
-    {cancelled ? <div className="tracking-callout tracking-cancelled">
-      <XCircle size={21} aria-hidden="true" /><div><strong>Order cancelled</strong>
-        <p>{order.payment_status === 'EXPIRED' ? 'The payment window expired.' : 'This order will not be delivered.'}</p></div>
-    </div> : current >= 0 && <>
-      <ol className="order-steps" aria-label="Delivery progress">
-        {steps.map(([step, label], index) => {
-          const complete = index < current || delivered
-          const active = index === current && !delivered
-          return <li key={step} className={complete ? 'complete' : active ? 'current' : ''}
-            aria-current={active ? 'step' : undefined}>
-            <span className="step-dot" aria-hidden="true">{complete && <Check size={14} />}</span>
-            <span>{label}</span>
-          </li>
-        })}
-      </ol>
-      {delivered ? <div className="tracking-callout tracking-delivered"><PackageCheck size={21} aria-hidden="true" />
-        <div><strong>Delivered</strong><p>Your order has been delivered.</p></div></div>
-        : estimate && <div className="tracking-callout"><Truck size={21} aria-hidden="true" />
-          <div><strong>Estimated delivery {dateLabel.format(new Date(estimate.from))} – {dateLabel.format(new Date(estimate.to))}</strong>
-            <p>Usually 4–5 days from order placement.</p></div></div>}
-    </>}
-    {!cancelled && current < 0 && <p>The tracker will update after your payment is confirmed.</p>}
-    {order.status_updated_at && <p className="tracking-updated"><Clock3 size={14} aria-hidden="true" />
-      Updated <time dateTime={order.status_updated_at}>{timeLabel.format(new Date(order.status_updated_at))}</time>
-    </p>}
+  return <section className={'panel order-tracking tracking-' + status.toLowerCase()} aria-label="Order tracking">
+    <div className="tracking-state" aria-live="polite">
+      <span className="tracking-state-icon"><StateIcon size={25} aria-hidden="true" /></span>
+      <div className="tracking-state-copy"><h2>{view.title}</h2><p>{view.detail}</p></div>
+      {estimate && <div className="tracking-fact">
+        <span>Estimated delivery</span>
+        <strong>{dateLabel.format(new Date(estimate.from))} – {dateLabel.format(new Date(estimate.to))}</strong>
+      </div>}
+      {(delivered || cancelled) && updatedAt && <div className="tracking-fact">
+        <span>{delivered ? 'Delivered on' : 'Cancelled on'}</span>
+        <strong><time dateTime={updatedAt}>{timeLabel.format(new Date(updatedAt))}</time></strong>
+      </div>}
+    </div>
+    {current >= 0 && <ol className="delivery-journey" aria-label="Delivery progress">
+      {deliverySteps.map(({ status, label, icon: Icon }, index) => {
+        const complete = index < current || delivered
+        const active = index === current
+        return <li key={status} className={active ? 'current' : complete ? 'complete' : ''}
+          aria-current={active ? 'step' : undefined}>
+          {complete ? <Check size={19} aria-hidden="true" /> : <Icon size={19} aria-hidden="true" />}
+          <span>{label}</span>
+        </li>
+      })}
+    </ol>}
   </section>
 }
 

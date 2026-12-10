@@ -3,8 +3,8 @@ import { LoaderCircle, PackageOpen } from 'lucide-react'
 
 export const categories = ['Dresses', 'Sarees', 'Festive Wear']
 export const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2, minimumFractionDigits: 0 }).format(value)
-export const statusText = value => ({ PENDING: 'Pending', PLACED: 'Placed', PAID: 'Paid', PROCESSING: 'Processing',
-  SHIPPED: 'Dispatched', DELIVERED: 'Delivered', CANCELLED: 'Cancelled', EXPIRED: 'Expired', REVIEW: 'Payment under review' })[value] || value
+export const statusText = value => ({ PENDING: 'Pending', PLACED: 'Order placed', PAID: 'Paid', PROCESSING: 'Processing',
+  SHIPPED: 'Shipping', DELIVERED: 'Delivered', CANCELLED: 'Cancelled', EXPIRED: 'Expired', REVIEW: 'Payment under review' })[value] || value
 
 export function Brand() {
   return <Link className="brand" to="/" aria-label="Trinethra home">

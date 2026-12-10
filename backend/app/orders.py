@@ -16,6 +16,7 @@ from .order_messages import add_message, messages_for
 from .schemas import Checkout, OrderMessageInput, VerifyPayment
 
 router = APIRouter()
+INDIA_OFFSET = timedelta(hours=5, minutes=30)
 ADDRESS_FIELDS = ("customer_name", "phone", "house_number", "street_address", "landmark",
                   "city", "district", "state", "pincode")
 
@@ -23,12 +24,15 @@ ADDRESS_FIELDS = ("customer_name", "phone", "house_number", "street_address", "l
 def order_data(order):
     fields = ("id", *ADDRESS_FIELDS, "total_amount", "delivery_charge", "payment_status",
               "order_status", "razorpay_payment_id", "created_at", "expires_at")
+    # Base the reference on the saved creation date so it stays the same through every status.
+    local_created = order.created_at + INDIA_OFFSET
     estimate = None
     if order.payment_status == "PAID" and order.order_status in {"PLACED", "PROCESSING", "SHIPPED"}:
         placed = order.placed_at or order.created_at
-        placed_date = (placed + timedelta(hours=5, minutes=30)).date()
+        placed_date = (placed + INDIA_OFFSET).date()
         estimate = {"from": placed_date + timedelta(days=4), "to": placed_date + timedelta(days=5)}
     return {**{key: getattr(order, key) for key in fields},
+            "reference": f"TRI-{local_created:%y}-{order.id:05d}",
             "estimated_delivery": estimate,
             "status_updated_at": order.status_updated_at.isoformat() + "Z" if order.status_updated_at else None,
             "items": [{key: getattr(item, key) for key in (

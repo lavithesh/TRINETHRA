@@ -179,19 +179,22 @@ class StoreTest(unittest.TestCase):
             db.commit()
         path = f"/api/orders/{order_id}"
         placed = self.customer.get(path).json()
+        self.assertEqual(placed["reference"], "TRI-26-00001")
         self.assertEqual(placed["estimated_delivery"], {"from": "2026-12-16", "to": "2026-12-17"})
         self.assertIsNone(placed["status_updated_at"])
         self.assertEqual(placed["items"][0]["size"], "M")
 
         admin_auth = self.admin_headers()
-        for status in ("PROCESSING", "SHIPPED", "CANCELLED"):
+        for status in ("PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED"):
             updated = self.admin.patch(f"/api/admin/orders/{order_id}/status", headers=admin_auth,
                                        json={"order_status": status})
             self.assertEqual(updated.status_code, 200, updated.text)
             order = self.customer.get(path).json()
             self.assertEqual(order["order_status"], status)
             self.assertTrue(order["status_updated_at"].endswith("Z"))
-            self.assertEqual(order["estimated_delivery"], None if status == "CANCELLED" else placed["estimated_delivery"])
+            self.assertEqual(order["reference"], placed["reference"])
+            expected_estimate = placed["estimated_delivery"] if status in {"PROCESSING", "SHIPPED"} else None
+            self.assertEqual(order["estimated_delivery"], expected_estimate)
         self.assertEqual(order["payment_status"], "PAID")
 
     def test_private_order_messages_and_admin_reply(self):

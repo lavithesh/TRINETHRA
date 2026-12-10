@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { CheckCircle2, CreditCard, LockKeyhole, Minus, Plus, Trash2 } from 'lucide-react'
+import { CreditCard, LockKeyhole, Minus, Plus, Trash2 } from 'lucide-react'
 import { api, message, useResource, useShop } from './state'
 import { OrderBadge, OrderConversation, OrderItems, OrderTracking, orderRefreshMs } from './order'
 import { Brand, Empty, ErrorBox, Field, Loading, money, ProductImage, statusText } from './ui'
@@ -55,12 +55,16 @@ export function Account({ admin = false, register = false }) {
 
 const total = items => items.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0)
 
-function Summary({ items, delivery, children, showProducts = false }) {
-  return <aside className="panel summary"><h2>Order summary</h2>
-    {showProducts ? <OrderItems items={items} /> : items.map((item, index) => <div className="summary-row" key={item.id || index}><span>{item.name || item.product_name} <small>× {item.quantity}</small></span><strong>{money(Number(item.price) * item.quantity)}</strong></div>)}
+const orderSummaryTitles = { SHIPPED: 'Package contents', DELIVERED: 'Items delivered', CANCELLED: 'Cancelled items' }
+const orderAddressTitles = { SHIPPED: 'Shipping to', DELIVERED: 'Delivered to', CANCELLED: 'Address on order' }
+
+function Summary({ items, delivery, children, orderStatus }) {
+  const title = orderSummaryTitles[orderStatus] || 'Order summary'
+  return <aside className="panel summary"><h2>{title}</h2>
+    {orderStatus ? <OrderItems items={items} /> : items.map((item, index) => <div className="summary-row" key={item.id || index}><span>{item.name || item.product_name} <small>× {item.quantity}</small></span><strong>{money(Number(item.price) * item.quantity)}</strong></div>)}
     <div className="summary-row"><span>Subtotal</span><strong>{money(total(items))}</strong></div>
     {delivery !== undefined && <div className="summary-row"><span>Delivery</span><strong>{Number(delivery) ? money(delivery) : 'Free'}</strong></div>}
-    <div className="summary-row summary-total"><span>{showProducts ? 'Order total' : delivery === undefined ? 'Bag total' : 'Total to pay'}</span><strong>{money(total(items) + Number(delivery || 0))}</strong></div>
+    <div className="summary-row summary-total"><span>{orderStatus ? 'Order total' : delivery === undefined ? 'Bag total' : 'Total to pay'}</span><strong>{money(total(items) + Number(delivery || 0))}</strong></div>
     {children}
   </aside>
 }
@@ -230,7 +234,7 @@ export function Address({ order }) {
 
 export function History() {
   const { user, logout, notify } = useShop()
-  const { data: orders, error, reload } = useResource('/orders/my-orders')
+  const { data: orders, error, reload } = useResource('/orders/my-orders', orderRefreshMs)
   const navigate = useNavigate()
   async function signOut() {
     try { await logout(); navigate('/') } catch (error) { notify(message(error)) }
@@ -243,7 +247,10 @@ export function History() {
     <div className="order-list">{orders?.map(order => <Link className="panel order-list-row" to={'/orders/' + order.id} key={order.id}>
       <div className="order-preview">
         {order.items[0] && <ProductImage src={order.items[0].product_image_url} name="" loading="lazy" />}
-        <div><h3>Order #{order.id}</h3><p>{order.items.map(item => item.product_name).join(', ')}</p></div>
+        <div><h3>{order.items[0]?.product_name || 'Order details'}</h3>
+          {order.items.length > 1 && <p>+ {order.items.length - 1} more {order.items.length === 2 ? 'item' : 'items'}</p>}
+          <p className="order-reference">{order.reference}</p>
+        </div>
       </div>
       <div className="order-preview-status"><strong>{money(order.total_amount)}</strong><OrderBadge status={order.order_status} /></div>
     </Link>)}</div>
@@ -289,21 +296,22 @@ export function OrderPage() {
     {!order && !error && <Loading />}
     {order && <>
       <div className="order-heading">
-        {order.payment_status === 'PAID' && order.order_status !== 'CANCELLED' && <CheckCircle2 size={32} aria-hidden="true" />}
-        <h1>Order #{order.id}</h1>
+        <p className="order-reference">{order.reference}</p>
+        <h1>{order.items[0]?.product_name || 'Order details'}</h1>
+        {order.items.length > 1 && <p>+ {order.items.length - 1} more {order.items.length === 2 ? 'item' : 'items'}</p>}
       </div>
       <div className="order-detail">
         <OrderTracking order={order} />
         <div className="checkout-grid">
           <section className="panel order-address">
-            <h2>Delivery address</h2>
+            <h2>{orderAddressTitles[order.order_status] || 'Delivery address'}</h2>
             <Address order={order} />
             <p><strong>Payment</strong> {statusText(order.payment_status)}</p>
             <ErrorBox error={paymentError} />
             {['PENDING', 'EXPIRED'].includes(order.payment_status) && <button className="button outline" disabled={busy} onClick={checkPayment}>{busy ? 'Checking…' : order.payment_status === 'PENDING' ? 'Resume payment' : 'Check payment status'}</button>}
             {order.payment_status === 'REVIEW' && <p>Payment was received and availability is being reviewed.</p>}
           </section>
-          <Summary items={order.items} delivery={order.delivery_charge} showProducts>
+          <Summary items={order.items} delivery={order.delivery_charge} orderStatus={order.order_status}>
             <Link className="button primary" to="/shop">Continue shopping</Link>
           </Summary>
         </div>

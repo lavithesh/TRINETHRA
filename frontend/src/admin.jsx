@@ -155,29 +155,29 @@ function AdminOrder({ order, onUpdate }) {
     setError('')
     try {
       const { data } = await api.patch('/admin/orders/' + order.id + '/status', { order_status: event.target.value })
-      notify('Order #' + order.id + ' marked ' + statusText(data.order_status).toLowerCase() + '.')
+      notify(data.reference + ' marked ' + statusText(data.order_status).toLowerCase() + '.')
       onUpdate()
     } catch (error) { setError(message(error)) }
     finally { setBusy(false) }
   }
   return <details className="panel admin-order" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary><strong>Order #{order.id} · {order.customer_name}</strong>
+    <summary><strong>{order.reference} · {order.customer_name}</strong>
       <span className="admin-order-meta"><OrderBadge status={order.order_status} />
         <span>{money(order.total_amount)} · {statusText(order.payment_status)}</span>
         {order.needs_reply && <span className="reply-badge">Needs a reply</span>}
       </span>
     </summary>
     {open && <div className="order-info">
-      <OrderItems items={order.items} />
-      <Address order={order} />
-      <p>Payment {statusText(order.payment_status)}{order.razorpay_payment_id && ' · ' + order.razorpay_payment_id}</p>
-      {order.payment_status === 'PAID' && <Field label="Order status">
+      {order.payment_status === 'PAID' && <div className="order-status-field"><Field label="Order status">
         <select aria-label="Order status" disabled={busy} value={order.order_status} onChange={update}>
           {orderStatuses.map(status => <option key={status} value={status}>{statusText(status)}</option>)}
         </select>
-      </Field>}
+      </Field></div>}
       <ErrorBox error={error} />
       <OrderTracking order={order} />
+      <OrderItems items={order.items} />
+      <Address order={order} />
+      <p>Payment {statusText(order.payment_status)}{order.razorpay_payment_id && ' · ' + order.razorpay_payment_id}</p>
       <OrderConversation orderId={order.id} admin onSent={onUpdate} />
     </div>}
   </details>

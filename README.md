@@ -54,7 +54,7 @@ For a phone on the same Wi-Fi, open the Network URL printed by Vite and set `FRO
 
 ## Track orders and reply to customers
 
-Customers can open **My orders** and select an order to see the products, the Placed → Processing → Dispatched tracker, and the estimated delivery window of 4–5 calendar days from placement. Delivered and cancelled orders show their final status. Customers can message the store from the same page.
+Customers can open **My orders** to find purchases by product name and their TRINETHRA reference (for example, `TRI-26-00001`). The order page shows the Order placed → Processing → Shipping → Delivered tracker and an estimated window of 4–5 calendar days from placement. Delivery confirmation replaces the estimate after delivery. Cancelled orders show their cancellation status and retain the order conversation.
 
 In **Admin → Orders**, open an order and select its status. Orders with an unanswered customer message appear first and show **Needs a reply**. Replies are saved on that order and visible to its customer.
 
