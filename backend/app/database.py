@@ -42,8 +42,18 @@ url = settings.database_url or URL.create(
     host=settings.db_host, port=settings.db_port, database=settings.db_name,
     query={"charset": "utf8mb4", **({"ssl_ca": settings.db_ssl_ca} if settings.db_ssl_ca else {})},
 )
-engine = create_engine(url, poolclass=NullPool, pool_pre_ping=True,
-                       **({"isolation_level": "READ COMMITTED"} if str(url).startswith("mysql") else {}))
+engine_options = {}
+if str(url).startswith("mysql"):
+    engine_options["isolation_level"] = "READ COMMITTED"
+
+if settings.app_env == "production" and str(url).startswith("mysql"):
+    # Keep a small number of TLS connections warm per Vercel instance.
+    engine_options.update(pool_size=2, max_overflow=2, pool_timeout=5,
+                          pool_recycle=300, pool_use_lifo=True)
+else:
+    engine_options["poolclass"] = NullPool
+
+engine = create_engine(url, pool_pre_ping=True, **engine_options)
 Session = sessionmaker(engine, expire_on_commit=False)
 
 if engine.dialect.name == "sqlite":

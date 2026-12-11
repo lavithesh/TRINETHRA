@@ -7,6 +7,7 @@ import bcrypt
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import joinedload
 
 from .database import database, now, settings
 from .models import LoginSession, User
@@ -33,7 +34,7 @@ def profile(user):
 def session_for(request, db):
     token = request.cookies.get(COOKIE)
     if token:
-        return db.scalar(select(LoginSession).where(
+        return db.scalar(select(LoginSession).options(joinedload(LoginSession.user)).where(
             LoginSession.session_token_hash == digest(token), LoginSession.expires_at > now(),
         ))
     return None

@@ -26,6 +26,12 @@ def cart_data(db, user_id):
              "price": row.variant.product.selling_price, "quantity": row.quantity} for row in rows]
 
 
+def save_cart(db, user_id):
+    items = cart_data(db, user_id)
+    db.commit()
+    return items
+
+
 def check_stock(variant, quantity):
     if not variant or not variant.is_active or not variant.product.is_active or variant.stock < quantity:
         raise HTTPException(409, "That size is unavailable in the selected quantity.")
@@ -57,8 +63,7 @@ def add(data: CartInput, user=Depends(authenticated), db=Depends(database)):
         item.quantity = quantity
     else:
         db.add(CartItem(user_id=user.id, product_size_id=data.product_size_id, quantity=quantity))
-    db.commit()
-    return cart_data(db, user.id)
+    return save_cart(db, user.id)
 
 
 @router.delete("/clear")
@@ -77,14 +82,12 @@ def change(item_id: int, data: Quantity, user=Depends(authenticated), db=Depends
     if data.quantity > item.quantity:
         check_stock(item.variant, data.quantity)
     item.quantity = data.quantity
-    db.commit()
-    return cart_data(db, user.id)
+    return save_cart(db, user.id)
 
 
 @router.delete("/{item_id}")
 def remove(item_id: int, user=Depends(authenticated), db=Depends(database)):
     user_lock(db, user.id)
     db.delete(find_item(db, user.id, item_id))
-    db.commit()
-    return cart_data(db, user.id)
+    return save_cart(db, user.id)
 

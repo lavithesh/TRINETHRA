@@ -28,6 +28,8 @@ def expire_reservations(db):
     # Lock each order before its sizes, the same order used by payment reconciliation.
     ids = db.scalars(select(Order.id).where(Order.payment_status == "PENDING", Order.expires_at <= now())
                      .order_by(Order.id).limit(100)).all()
+    if not ids:
+        return
     db.commit()
     for order_id in ids:
         order = db.scalar(select(Order).where(Order.id == order_id).with_for_update()

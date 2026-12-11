@@ -6,6 +6,7 @@ from datetime import timedelta
 import razorpay
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from .auth import authenticated
 from .cart import user_lock
@@ -53,9 +54,9 @@ def gateway():
     return razorpay.Client(auth=(settings.razorpay_key_id, settings.razorpay_key_secret))
 
 
-def gateway_request(method, *args):
+def gateway_request(method, *args, **kwargs):
     try:
-        return method(*args)
+        return method(*args, **kwargs)
     except Exception as exc:
         raise HTTPException(502, "Razorpay is temporarily unavailable. Try again shortly.") from exc
 
@@ -100,8 +101,9 @@ def create_order(data: Checkout, user=Depends(authenticated), db=Depends(databas
 @router.get("/orders/my-orders")
 def my_orders(user=Depends(authenticated), db=Depends(database)):
     expire_reservations(db)
-    return [order_data(order) for order in db.scalars(select(Order).where(Order.user_id == user.id)
-                                                     .order_by(Order.id.desc()))]
+    query = (select(Order).where(Order.user_id == user.id)
+             .options(selectinload(Order.items)).order_by(Order.id.desc()))
+    return [order_data(order) for order in db.scalars(query)]
 
 
 @router.get("/orders/{order_id}")
@@ -174,11 +176,14 @@ def reconcile(db, payment, user_id=None):
     ownership = select(Order).where(Order.razorpay_order_id == reference)
     if user_id is not None:
         ownership = ownership.where(Order.user_id == user_id)
-    order = db.scalar(ownership) if reference else None
+    if user_id is None and reference:
+        user_id = db.scalar(select(Order.user_id).where(Order.razorpay_order_id == reference))
+    if not reference or user_id is None:
+        raise HTTPException(404, "Payment order not found.")
+    user_lock(db, user_id)
+    order = db.scalar(ownership.with_for_update().execution_options(populate_existing=True))
     if not order:
         raise HTTPException(404, "Payment order not found.")
-    user_lock(db, order.user_id)
-    order = db.scalar(ownership.with_for_update().execution_options(populate_existing=True))
     if (payment.get("status") != "captured" or payment.get("currency") != "INR"
             or payment.get("amount") != int(order.total_amount * 100) or not payment.get("id")):
         raise HTTPException(409, "Payment capture has not been confirmed.")
@@ -222,10 +227,20 @@ def verify(data: VerifyPayment, user=Depends(authenticated), db=Depends(database
     message = f"{data.razorpay_order_id}|{data.razorpay_payment_id}".encode()
     if not signature(settings.razorpay_key_secret, message, data.razorpay_signature):
         raise HTTPException(400, "Payment signature is invalid.")
-    payment = gateway_request(gateway().payment.fetch, data.razorpay_payment_id)
+    user_id = user.id
+    order = db.scalar(select(Order).where(Order.user_id == user_id,
+                                         Order.razorpay_order_id == data.razorpay_order_id))
+    if not order:
+        raise HTTPException(404, "Payment order not found.")
+    if order.payment_status in {"PAID", "REVIEW"}:
+        if order.razorpay_payment_id != data.razorpay_payment_id:
+            raise HTTPException(409, "A different payment already settled this order.")
+        return order_data(order)
+    db.rollback()
+    payment = gateway_request(gateway().payment.fetch, data.razorpay_payment_id, timeout=(3, 8))
     if payment.get("order_id") != data.razorpay_order_id or payment.get("id") != data.razorpay_payment_id:
         raise HTTPException(400, "Payment does not match this order.")
-    return order_data(reconcile(db, payment, user.id))
+    return order_data(reconcile(db, payment, user_id))
 
 
 def process_webhook(payload):

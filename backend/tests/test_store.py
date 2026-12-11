@@ -233,12 +233,19 @@ class StoreTest(unittest.TestCase):
         event = json.dumps({"event": "payment.captured", "payload": {"payment": {"entity": captured}}}).encode()
         webhook = {"X-Razorpay-Signature": sign("test-webhook-secret", event)}
         self.assertEqual(self.customer.post("/api/payment/webhook", headers=webhook, content=event).status_code, 200)
+        client.payment.fetch.assert_called_once_with("pay_TestOne", timeout=(3, 8))
         resumed = self.customer.post(f"/api/payment/orders/{order_id}/resume", headers=auth)
         self.assertEqual(resumed.json()["payment_status"], "PAID")
         self.assertEqual(self.customer.get("/api/cart").json(), [])
         self.assertEqual(self.customer.get("/api/products/1").json()["sizes"][0]["stock"], 0)
         self.assertEqual(len(self.customer.get("/api/orders/my-orders").json()), 1)
         auth_admin = self.admin_headers()
+        dashboard = self.admin.get("/api/admin/dashboard")
+        self.assertEqual(dashboard.status_code, 200, dashboard.text)
+        self.assertEqual(dashboard.json(), {
+            "total_products": 1, "total_customers": 1, "total_orders": 1,
+            "successful_sales": 200, "pending_orders": 1, "out_of_stock": 1,
+        })
         self.assertEqual(self.admin.patch(f"/api/admin/orders/{order_id}/status", headers=auth_admin,
                                           json={"order_status": "SHIPPED"}).json()["order_status"], "SHIPPED")
         self.assertEqual(self.admin.delete("/api/admin/products/1", headers=auth_admin).status_code, 204)

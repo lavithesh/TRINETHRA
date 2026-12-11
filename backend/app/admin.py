@@ -114,20 +114,22 @@ def save_product(db, data, image, product=None):
 def dashboard(db=Depends(database)):
     expire_reservations(db)
     count = func.count
-    return {
-        "total_products": db.scalar(select(count(Product.id)).where(Product.is_active.is_(True))),
-        "total_customers": db.scalar(select(count(User.id)).where(User.role == "USER")),
-        "total_orders": db.scalar(select(count(Order.id))),
-        "successful_sales": db.scalar(select(func.coalesce(func.sum(Order.total_amount), 0))
-                                      .where(Order.payment_status == "PAID")),
-        "pending_orders": db.scalar(select(count(Order.id)).where(
+    metrics = select(
+        select(count(Product.id)).where(Product.is_active.is_(True)).scalar_subquery().label("total_products"),
+        select(count(User.id)).where(User.role == "USER").scalar_subquery().label("total_customers"),
+        select(count(Order.id)).scalar_subquery().label("total_orders"),
+        select(func.coalesce(func.sum(Order.total_amount), 0)).where(Order.payment_status == "PAID")
+        .scalar_subquery().label("successful_sales"),
+        select(count(Order.id)).where(
             Order.order_status.in_(["PENDING", "PLACED", "PROCESSING", "SHIPPED"])
-            | (Order.payment_status == "REVIEW"))),
-        "out_of_stock": db.scalar(select(count(Product.id)).where(
+            | (Order.payment_status == "REVIEW")
+        ).scalar_subquery().label("pending_orders"),
+        select(count(Product.id)).where(
             Product.is_active.is_(True),
             ~Product.sizes.any(ProductSize.is_active.is_(True) & (ProductSize.stock > 0)),
-        )),
-    }
+        ).scalar_subquery().label("out_of_stock"),
+    )
+    return dict(db.execute(metrics).mappings().one())
 
 
 @router.get("/products")
