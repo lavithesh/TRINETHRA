@@ -5,6 +5,23 @@ import { api, message, useResource, useShop } from './state'
 import { OrderBadge, OrderConversation, OrderItems, OrderTracking, orderRefreshMs } from './order'
 import { Brand, Empty, ErrorBox, Field, Loading, money, ProductImage, statusText } from './ui'
 
+const mobileError = 'Enter a 10-digit Indian mobile number starting with 6, 7, 8, or 9.'
+
+function MobileField({ saved = '' }) {
+  const national = saved.trim().replace(/^\+91[ -]?/, '')
+  return <Field label="Mobile number">
+    <input name="phone" type="tel" inputMode="numeric" autoComplete="tel-national" required
+      maxLength={10} pattern="[6-9][0-9]{9}" placeholder="10-digit mobile number"
+      defaultValue={/^[6-9][0-9]{9}$/.test(national) ? national : ''}
+      onInvalid={event => event.currentTarget.setCustomValidity(mobileError)}
+      onInput={event => {
+        const input = event.currentTarget
+        input.value = input.value.replace(/[^0-9]/g, '').slice(0, 10)
+        input.setCustomValidity('')
+      }} />
+  </Field>
+}
+
 export function Account({ admin = false, register = false }) {
   const { user, ready, authenticate, notify, updateCart } = useShop()
   const { state } = useLocation()
@@ -41,7 +58,7 @@ export function Account({ admin = false, register = false }) {
       <form className="form-grid" onSubmit={submit}>
         {register && <Field label="Full name" name="name" required maxLength={100} autoComplete="name" />}
         <Field label="Email" name="email" type="email" required maxLength={254} autoComplete="email" />
-        {register && <Field label="Mobile number" name="phone" type="tel" required autoComplete="tel" maxLength={15} />}
+        {register && <MobileField />}
         <Field label="Password" name="password" type="password" required minLength={register ? 8 : 1} maxLength={72} autoComplete={register ? 'new-password' : 'current-password'} />
         {register && <Field label="Confirm password" name="confirm_password" type="password" required minLength={8} maxLength={72} autoComplete="new-password" />}
         <ErrorBox error={error} />
@@ -141,7 +158,7 @@ function openPayment(data, user, name, phone, onResult, onError, onDismiss) {
 }
 
 const addressFields = [
-  ['customer_name', 'Full name', 'name', 100], ['phone', 'Mobile number', 'tel', 15],
+  ['customer_name', 'Full name', 'name', 100], ['phone', 'Mobile number'],
   ['house_number', 'House name or number', 'address-line1', 100], ['street_address', 'Street address', 'address-line2', 250],
   ['landmark', 'Landmark (optional)', '', 120], ['city', 'City', 'address-level2', 100],
   ['district', 'District', '', 100], ['state', 'State', 'address-level1', 100], ['pincode', 'PIN code', 'postal-code', 6],
@@ -225,11 +242,13 @@ export function Checkout() {
       : !items.length && !productError && !cartError ? <Empty title="No items selected" link="/shop" action="Shop the collection" />
       : items.length > 0 && config && <form className="checkout-grid" onSubmit={pay}>
         <section className="panel"><h2>Delivery address</h2><div className="form-grid two">
-          {addressFields.map(([name, label, autoComplete, maxLength]) => <Field key={name} label={label} name={name}
-            autoComplete={autoComplete || undefined} maxLength={maxLength} required={name !== 'landmark'}
-            inputMode={name === 'pincode' ? 'numeric' : name === 'phone' ? 'tel' : undefined}
-            pattern={name === 'pincode' ? '[1-9][0-9]{5}' : undefined}
-            defaultValue={name === 'customer_name' ? user.name : name === 'phone' ? user.phone : undefined} />)}
+          {addressFields.map(([name, label, autoComplete, maxLength]) => name === 'phone'
+            ? <MobileField key={name} saved={user.phone || ''} />
+            : <Field key={name} label={label} name={name}
+              autoComplete={autoComplete || undefined} maxLength={maxLength} required={name !== 'landmark'}
+              inputMode={name === 'pincode' ? 'numeric' : undefined}
+              pattern={name === 'pincode' ? '[1-9][0-9]{5}' : undefined}
+              defaultValue={name === 'customer_name' ? user.name : undefined} />)}
         </div></section>
         <Summary items={items} delivery={config.delivery_charge}>
           <ErrorBox error={error} />

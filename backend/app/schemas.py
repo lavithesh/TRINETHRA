@@ -1,12 +1,21 @@
+import re
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints, model_validator
 
 Category = Literal["Dresses", "Sarees", "Festive Wear"]
 OrderStatus = Literal["PLACED", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED"]
-Phone = Annotated[str, StringConstraints(pattern=r"^(?:\+91[ -]?)?[6-9][0-9]{9}$")]
+
+
+def validate_phone(value: str) -> str:
+    if not re.fullmatch(r"[6-9][0-9]{9}", value):
+        raise ValueError("Enter a 10-digit Indian mobile number starting with 6, 7, 8, or 9.")
+    return value
+
+
+Phone = Annotated[str, AfterValidator(validate_phone)]
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Money = Annotated[Decimal, Field(gt=0, max_digits=8, decimal_places=2)]
 

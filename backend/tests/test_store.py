@@ -122,6 +122,57 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(reduced.json()[0]["quantity"], 1)
         self.assertEqual(self.customer.put(path, headers=auth, json={"quantity": 2}).status_code, 409)
 
+    def test_checkout_requires_a_ten_digit_mobile_number(self):
+        auth = {"X-CSRF-Token": self.register().json()["csrf"]}
+        data = self.checkout({"product_size_id": 1, "quantity": 1})
+        for phone in ("98765432101", "+919876543210", "1234567890", "987654321"):
+            data["phone"] = phone
+            response = self.customer.post("/api/orders", headers=auth, json=data)
+            self.assertEqual(response.status_code, 422)
+            problem = response.json()["detail"][0]
+            self.assertEqual(problem["loc"], ["body", "phone"])
+            self.assertIn("Enter a 10-digit Indian mobile number", problem["msg"])
+
+    def test_checkout_address_fields(self):
+        auth = {"X-CSRF-Token": self.register().json()["csrf"]}
+        data = self.checkout({"product_size_id": 1, "quantity": 1})
+        address_fields = ("customer_name", "house_number", "street_address", "city", "district", "state")
+        for field, value in [(name, "   ") for name in address_fields] + [
+            ("street_address", "x" * 251), ("landmark", "x" * 121),
+            ("pincode", "012345"), ("pincode", "12345"), ("pincode", "12345a"),
+        ]:
+            with self.subTest(field=field, value=value):
+                response = self.customer.post("/api/orders", headers=auth, json={**data, field: value})
+                self.assertEqual(response.status_code, 422)
+                self.assertIn(["body", field], [error["loc"] for error in response.json()["detail"]])
+        for field in (*address_fields, "phone", "pincode"):
+            with self.subTest(missing=field):
+                response = self.customer.post("/api/orders", headers=auth,
+                                              json={key: value for key, value in data.items() if key != field})
+                self.assertEqual(response.status_code, 422)
+                self.assertIn(["body", field], [error["loc"] for error in response.json()["detail"]])
+        with patch("app.orders.gateway", return_value=Mock()):
+            response = self.customer.post("/api/orders", headers=auth, json=data)
+        self.assertEqual(response.status_code, 201, response.text)
+        for field in (*address_fields, "phone", "pincode"):
+            self.assertEqual(response.json()[field], data[field])
+        self.assertEqual(response.json()["landmark"], "")
+
+    def test_registration_fields_are_validated(self):
+        data = {"name": "Test Buyer", "email": "buyer@example.com", "phone": "9876543210",
+                "password": "TestBuyer123", "confirm_password": "TestBuyer123"}
+        for field, value in (("name", " "), ("email", "invalid"), ("phone", "98765432101"),
+                             ("password", "short"), ("confirm_password", "DifferentPass123")):
+            with self.subTest(field=field):
+                response = self.customer.post("/api/auth/register", headers=ORIGIN, json={**data, field: value})
+                self.assertEqual(response.status_code, 422)
+        for field in data:
+            with self.subTest(missing=field):
+                response = self.customer.post("/api/auth/register", headers=ORIGIN,
+                                              json={key: value for key, value in data.items() if key != field})
+                self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.customer.post("/api/auth/register", headers=ORIGIN, json=data).status_code, 201)
+
     def test_checkout_payment_mode(self):
         self.assertTrue(self.customer.get("/api/health").json()["payment_test_mode"])
         with patch("app.main.settings.razorpay_key_id", "rzp_live_fixture"):
