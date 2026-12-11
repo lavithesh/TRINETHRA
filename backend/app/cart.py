@@ -1,8 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import delete, select
+from sqlalchemy.orm import joinedload
 
 from .auth import authenticated
 from .database import database
+from .inventory import expire_reservations
 from .models import CartItem, ProductSize, User
 from .schemas import CartInput, Quantity
 
@@ -14,7 +16,10 @@ def user_lock(db, user_id):
 
 
 def cart_data(db, user_id):
-    rows = db.scalars(select(CartItem).where(CartItem.user_id == user_id).order_by(CartItem.id))
+    query = (select(CartItem).where(CartItem.user_id == user_id)
+             .options(joinedload(CartItem.variant).joinedload(ProductSize.product))
+             .order_by(CartItem.id))
+    rows = db.scalars(query)
     return [{"id": row.id, "product_id": row.variant.product_id, "name": row.variant.product.name,
              "image_url": row.variant.product.image_url, "size": row.variant.size,
              "stock": row.variant.stock if row.variant.is_active and row.variant.product.is_active else 0,
@@ -40,6 +45,7 @@ def cart(user=Depends(authenticated), db=Depends(database)):
 
 @router.post("")
 def add(data: CartInput, user=Depends(authenticated), db=Depends(database)):
+    expire_reservations(db)
     user_lock(db, user.id)
     item = db.scalar(select(CartItem).where(CartItem.user_id == user.id,
                                           CartItem.product_size_id == data.product_size_id))
@@ -65,9 +71,11 @@ def clear(user=Depends(authenticated), db=Depends(database)):
 
 @router.put("/{item_id}")
 def change(item_id: int, data: Quantity, user=Depends(authenticated), db=Depends(database)):
+    expire_reservations(db)
     user_lock(db, user.id)
     item = find_item(db, user.id, item_id)
-    check_stock(item.variant, data.quantity)
+    if data.quantity > item.quantity:
+        check_stock(item.variant, data.quantity)
     item.quantity = data.quantity
     db.commit()
     return cart_data(db, user.id)

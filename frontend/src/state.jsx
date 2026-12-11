@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 
 let csrf = ''
 export const api = axios.create({ baseURL: import.meta.env.VITE_API_URL || '/api', withCredentials: true })
@@ -26,12 +26,22 @@ export function ShopProvider({ children }) {
   const [cartError, setCartError] = useState('')
   const [notice, notify] = useState('')
   const cartReady = !user || cartOwner === user.id
-  const refreshCart = () => api.get('/cart').then(({ data }) => {
-    setCart(data)
-    setCartError('')
-  })
+  const cartRevision = useRef(0)
+  async function refreshCart() {
+    const revision = cartRevision.current
+    try {
+      const { data } = await api.get('/cart')
+      if (revision === cartRevision.current) {
+        setCart(data)
+        setCartError('')
+      }
+    } catch (error) {
+      if (revision === cartRevision.current) setCartError(message(error))
+    }
+  }
 
   function accept(data) {
+    cartRevision.current += 1
     csrf = data.csrf
     setUser(data.user)
   }
@@ -44,8 +54,9 @@ export function ShopProvider({ children }) {
     let active = true
     setCartError('')
     if (user) {
-      api.get('/cart').then(({ data }) => { if (active) setCart(data) })
-        .catch(error => { if (active) setCartError(message(error)) })
+      const revision = cartRevision.current
+      api.get('/cart').then(({ data }) => { if (active && revision === cartRevision.current) setCart(data) })
+        .catch(error => { if (active && revision === cartRevision.current) setCartError(message(error)) })
         .finally(() => { if (active) setCartOwner(user.id) })
     } else {
       setCart([])
@@ -70,12 +81,15 @@ export function ShopProvider({ children }) {
   async function logout() {
     await api.post('/auth/logout')
     csrf = ''
+    cartRevision.current += 1
     setUser(null)
   }
 
   async function updateCart(method, suffix = '', data) {
     const response = await api.request({ method, url: '/cart' + suffix, data })
+    cartRevision.current += 1
     setCart(response.data)
+    setCartError('')
   }
 
   return <State.Provider value={{ user, ready, cart, cartReady, cartError, notify, authenticate, logout, refreshCart, updateCart }}>
@@ -84,16 +98,25 @@ export function ShopProvider({ children }) {
   </State.Provider>
 }
 
-export function useResource(url, refreshMs = 0) {
+export function useResource(url, refreshMs = 0, { fresh = false } = {}) {
   const [state, setState] = useState({ url: null, data: null, error: '' })
   const [version, setVersion] = useState(0)
+  const lastReload = useRef(0)
   useEffect(() => {
     if (!url) return
     const controller = new AbortController()
     let timer
+    let running = false
+    let bypassCache = fresh || version !== lastReload.current
+    lastReload.current = version
     async function refresh() {
+      if (running || (refreshMs && document.hidden)) return
+      running = true
+      window.clearTimeout(timer)
+      const catalog = /^\/products(?:[/?]|$)/.test(url)
+      const params = bypassCache && catalog ? { fresh: 1 } : undefined
       try {
-        const { data } = await api.get(url, { signal: controller.signal })
+        const { data } = await api.get(url, { signal: controller.signal, params })
         if (!controller.signal.aborted) setState({ url, data, error: '' })
       } catch (error) {
         if (controller.signal.aborted) return
@@ -102,12 +125,21 @@ export function useResource(url, refreshMs = 0) {
           url, data: refreshMs && transient && previous.url === url ? previous.data : null, error: message(error),
         }))
       } finally {
-        if (refreshMs && !controller.signal.aborted) timer = window.setTimeout(refresh, refreshMs)
+        running = false
+        bypassCache = fresh
+        if (refreshMs && !controller.signal.aborted && !document.hidden) {
+          timer = window.setTimeout(refresh, refreshMs)
+        }
       }
     }
+    if (refreshMs) document.addEventListener('visibilitychange', refresh)
     refresh()
-    return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [url, version, refreshMs])
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+      if (refreshMs) document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [url, version, refreshMs, fresh])
   return { ...(state.url === url ? state : { data: null, error: '' }), reload: () => setVersion(value => value + 1) }
 }
 

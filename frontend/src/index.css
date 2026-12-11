@@ -28,6 +28,10 @@ p { line-height: 1.55; }
 .announcement svg { color: #f3c98d; flex-shrink: 0; }
 .announcement a { color: #f5d6ac; text-underline-offset: 3px; text-decoration: underline; }
 .site-header, .admin-header { border-bottom: 1px solid var(--line); background: var(--paper); }
+.site-header { position: sticky; top: 0; z-index: 4; }
+.skip-link { position: fixed; top: .5rem; left: .5rem; z-index: 12; transform: translateY(-150%); background: var(--wine); color: white; padding: .65rem .9rem; border-radius: .35rem; }
+.skip-link:focus { transform: translateY(0); }
+#main { scroll-margin-top: 5.5rem; }
 .header-row { min-height: 4.6rem; display: flex; justify-content: space-between; align-items: center; gap: .45rem; }
 .brand { display: inline-flex; align-items: center; gap: .55rem; color: var(--dark-wine); flex: 0 0 auto; }
 .brand img { width: 2.55rem; height: 2.55rem; object-fit: cover; border-radius: 50%; }
@@ -44,7 +48,8 @@ p { line-height: 1.55; }
 .search { display: flex; align-items: center; gap: .6rem; border: 1px solid var(--line); background: var(--paper); padding: .35rem .75rem; border-radius: 2rem; color: var(--muted); width: min(100%, 24rem); }
 .search input { width: 100%; min-width: 0; outline: 0; padding: .4rem 0; background: none; font-size: 1rem; }
 .search:focus-within { outline: 2px solid #9c612e; outline-offset: 2px; }
-.search svg { flex-shrink: 0; }
+.search-submit { display: grid; place-items: center; flex: 0 0 2.25rem; min-height: 2.25rem; border-radius: 50%; color: var(--wine); }
+.search-submit:hover { background: #f3e8de; }
 .hero { display: grid; margin-top: 1rem; border-radius: 1.1rem; overflow: hidden; background: #f4e8db; border: 1px solid #eddbc9; }
 .hero-copy { padding: 2rem 1.3rem 1.8rem; }
 .eyebrow { display: flex; align-items: center; gap: .55rem; color: #85541d; font-size: .75rem; font-weight: 700; letter-spacing: .15em; margin-bottom: .65rem; text-transform: uppercase; }
@@ -62,7 +67,8 @@ p { line-height: 1.55; }
 .text-link { color: var(--wine); font-weight: 700; text-decoration: underline; text-underline-offset: .2rem; }
 .all-link { display: flex; align-items: center; gap: .3rem; white-space: nowrap; }
 .home-search { margin-top: 1rem; }
-.home-search .search { width: 100%; }
+.home-search .search { width: min(100%, 32rem); }
+.mobile-nav { max-height: 70dvh; overflow: auto; }
 .benefits { display: flex; flex-wrap: wrap; gap: .55rem 1rem; padding: .95rem 0; border-bottom: 1px solid var(--line); color: #624e49; font-size: .82rem; }
 .benefits span { display: inline-flex; align-items: center; gap: .4rem; }
 .benefits svg { width: 1rem; height: 1rem; color: #8e5721; }
@@ -77,6 +83,17 @@ p { line-height: 1.55; }
 .product-card { border: 1px solid var(--line); background: var(--paper); border-radius: .8rem; overflow: hidden; display: flex; flex-direction: column; }
 .card-image { display: block; background: #ebd9c9; aspect-ratio: 4/5; overflow: hidden; }
 .card-image img, .browse-grid img { width: 100%; height: 100%; object-fit: cover; }
+.product-card { transition: border-color .16s ease, box-shadow .16s ease; }
+.product-card:focus-within { border-color: #bd9085; }
+@media (hover: hover) {
+  .product-card:hover { border-color: #c4a39b; box-shadow: 0 4px 14px #5b233612; }
+}
+.product-placeholder .card-image { background: #f1e7df; }
+.product-placeholder .card-body { gap: .6rem; padding-block: 1rem; }
+.product-placeholder .card-body span { height: .9rem; border-radius: .4rem; background: #f1e7df; }
+.product-placeholder .card-body span:nth-child(2) { width: 78%; }
+.product-placeholder .card-body span:last-child { width: 48%; }
+.catalog-count { color: var(--muted); font-size: .9rem; margin: .25rem 0 .65rem; }
 .card-body { flex: 1; padding: .65rem; display: flex; flex-direction: column; gap: .36rem; }
 .card-category { color: var(--gold); text-transform: uppercase; letter-spacing: .09em; font-size: .7rem; font-weight: 700; }
 .card-body h3 { font-size: clamp(1rem,2.7vw,1.3rem); }
@@ -275,7 +292,7 @@ address { color: var(--muted); font-style: normal; line-height: 1.55; overflow-w
 @media (min-width: 60rem) {
   .header-row { min-height: 5rem; }
   .header-tools { gap: .35rem; }
-  .header-tools > .search { display: flex; max-width: 13.2rem; }
+  .header-tools > .search { display: flex; max-width: 13.2rem; padding-right: .25rem; }
   .mobile-menu, .mobile-nav, .home-search { display: none; }
   .desktop-nav { display: flex; align-items: center; gap: clamp(.55rem,1.65vw,1.65rem); color: #5d4c4e; font-size: .88rem; }
   .desktop-nav a:hover, .desktop-nav .active { color: var(--wine); text-decoration: underline; text-underline-offset: .35rem; }

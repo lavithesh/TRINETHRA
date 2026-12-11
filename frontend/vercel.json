@@ -1,4 +1,10 @@
 {
+  "headers": [
+    {
+      "source": "/api/products/:path*",
+      "headers": [{ "key": "x-vercel-enable-rewrite-caching", "value": "1" }]
+    }
+  ],
   "rewrites": [
     {"source":"/api/:path*","destination":"https://trinethra-five.vercel.app/api/:path*"},
     {"source":"/((?!api/).*)","destination":"/index.html"}

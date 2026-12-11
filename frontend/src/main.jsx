@@ -1,12 +1,19 @@
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { ShopProvider, useShop } from './state'
 import { Home, Catalog, ProductPage, ShopShell } from './store'
 import { Account, Bag, Checkout, History, OrderPage } from './purchase'
-import { AdminShell, Dashboard, ManageProducts, EditProduct, ManageOrders, Customers } from './admin'
 import { Empty, Loading } from './ui'
 import './index.css'
+
+const adminPage = name => lazy(() => import('./admin').then(module => ({ default: module[name] })))
+const AdminShell = adminPage('AdminShell')
+const Dashboard = adminPage('Dashboard')
+const ManageProducts = adminPage('ManageProducts')
+const EditProduct = adminPage('EditProduct')
+const ManageOrders = adminPage('ManageOrders')
+const Customers = adminPage('Customers')
 
 function Require({ admin = false }) {
   const { ready, user } = useShop()
@@ -40,7 +47,7 @@ function App() {
     </Route>
     <Route path="admin/login" element={<Account admin />} />
     <Route element={<Require admin />}>
-      <Route path="admin" element={<AdminShell />}>
+      <Route path="admin" element={<Suspense fallback={<Loading />}><AdminShell /></Suspense>}>
         <Route index element={<Dashboard />} />
         <Route path="products" element={<ManageProducts />} />
         <Route path="products/new" element={<EditProduct />} />

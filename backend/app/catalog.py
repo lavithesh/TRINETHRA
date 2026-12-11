@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import or_, select
 from sqlalchemy.orm import selectinload
 
@@ -8,6 +8,10 @@ from .models import Product
 from .schemas import Category
 
 router = APIRouter(prefix="/products")
+def cache_catalog(response: Response, seconds: int, *, shared: bool = True):
+    response.headers["Cache-Control"] = f"private, max-age={seconds}"
+    if shared:
+        response.headers["CDN-Cache-Control"] = f"public, max-age={seconds}"
 
 
 def list_products(db, q="", category=None, active=True):
@@ -24,22 +28,27 @@ def list_products(db, q="", category=None, active=True):
 
 
 @router.get("")
-def products(q: str = Query(default="", max_length=100), category: Category | None = None,
-             db=Depends(database)):
+def products(response: Response, q: str = Query(default="", max_length=100),
+             category: Category | None = None, fresh: bool = False, db=Depends(database)):
     expire_reservations(db)
+    if not fresh:
+        cache_catalog(response, 30, shared=not q.strip())
     return list_products(db, q, category)
 
 
 @router.get("/categories")
-def categories():
+def categories(response: Response):
+    cache_catalog(response, 3600)
     return CATEGORIES
 
 
 @router.get("/{product_id}")
-def details(product_id: int, db=Depends(database)):
+def details(product_id: int, response: Response, fresh: bool = False, db=Depends(database)):
     expire_reservations(db)
     product = db.get(Product, product_id)
     if not product or not product.is_active:
         raise HTTPException(404, "Product not found.")
+    if not fresh:
+        cache_catalog(response, 30)
     return product_data(product)
 

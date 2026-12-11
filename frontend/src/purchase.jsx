@@ -82,7 +82,7 @@ export function Bag() {
   }
   if (!ready) return <Loading />
   return <section className="wrap page"><h1>Shopping bag</h1>
-    {cartError ? <ErrorBox error={cartError} retry={() => refreshCart().catch(error => setError(message(error)))} />
+    {cartError ? <ErrorBox error={cartError} retry={refreshCart} />
       : !cartReady ? <Loading />
       : !user ? <Empty title="Sign in to see your bag" link="/login" action="Sign in" />
       : !cart.length ? <Empty title="Your bag is empty" description="Browse the collection to find your next outfit." link="/shop" action="Shop the collection" />
@@ -110,8 +110,18 @@ function loadCheckout() {
   razorpayPromise ||= new Promise((resolve, reject) => {
     const script = document.createElement('script')
     script.src = 'https://checkout.razorpay.com/v1/checkout.js'
-    script.onload = resolve
-    script.onerror = () => { script.remove(); reject(new Error('Unable to load Razorpay.')) }
+    function fail() {
+      window.clearTimeout(timer)
+      script.remove()
+      reject(new Error('Unable to load Razorpay.'))
+    }
+    const timer = window.setTimeout(fail, 12000)
+    script.onload = () => {
+      window.clearTimeout(timer)
+      if (window.Razorpay) resolve()
+      else fail()
+    }
+    script.onerror = fail
     document.head.appendChild(script)
   }).catch(error => { razorpayPromise = null; throw error })
   return razorpayPromise
@@ -151,7 +161,9 @@ export function Checkout() {
   const productId = params.get('product')
   const selectedSize = Number(params.get('size'))
   const quantity = Number(params.get('quantity'))
-  const { data: product, error: productError } = useResource(productId ? '/products/' + encodeURIComponent(productId) : null)
+  const { data: product, error: productError, reload: reloadProduct } = useResource(
+    productId ? '/products/' + encodeURIComponent(productId) : null, 0, { fresh: true },
+  )
   const { data: config, error: configError, reload } = useResource('/health')
   const navigate = useNavigate()
   const [error, setError] = useState('')
@@ -160,7 +172,8 @@ export function Checkout() {
   const attempt = useRef(null)
   const size = product?.sizes.find(item => item.id === selectedSize)
   const items = productId ? (size && Number.isInteger(quantity) && quantity > 0 && quantity <= 20
-    ? [{ name: product.name, price: product.selling_price, quantity }] : []) : cart
+    ? [{ name: product.name, price: product.selling_price, quantity, stock: size.stock }] : []) : cart
+  const stockChanged = items.some(item => item.quantity > item.stock)
 
   async function verify(result, orderId) {
     setBusy(true)
@@ -168,7 +181,7 @@ export function Checkout() {
     setVerification({ result, orderId })
     try {
       await api.post('/payment/verify', result)
-      refreshCart().catch(() => {})
+      refreshCart()
       navigate('/orders/' + orderId, { replace: true })
     } catch (error) { setError(message(error) + ' Check My orders before paying again.') }
     finally { setBusy(false) }
@@ -176,6 +189,7 @@ export function Checkout() {
 
   async function pay(event) {
     event.preventDefault()
+    if (busy || stockChanged) return
     setError('')
     setBusy(true)
     const values = Object.fromEntries(new FormData(event.currentTarget))
@@ -188,7 +202,7 @@ export function Checkout() {
       await loadCheckout()
       const { data } = await api.post('/payment/create-order', { ...values, checkout_key: attempt.current.key })
       if (data.payment_status === 'PAID' || data.payment_status === 'REVIEW') {
-        refreshCart().catch(() => {})
+        refreshCart()
         navigate('/orders/' + data.order_id, { replace: true })
         return
       }
@@ -196,15 +210,19 @@ export function Checkout() {
       openPayment(data, user, values.customer_name, values.phone, result => verify(result, data.order_id),
         setError, () => { setBusy(false); setError('Payment window closed. You can try again.') })
     } catch (error) {
+      if (error.response?.status === 409) {
+        if (productId) reloadProduct()
+        else refreshCart()
+      }
       setError(error.response ? message(error) : 'Unable to load Razorpay. Check your connection and try again.')
       setBusy(false)
     }
   }
 
   return <section className="wrap page"><h1>Checkout</h1>
-    <ErrorBox error={productError || configError || (!productId ? cartError : '')} retry={configError ? reload : undefined} />
+    <ErrorBox error={productError || configError || (!productId ? cartError : '')} retry={configError ? reload : productError ? reloadProduct : cartError && !productId ? refreshCart : undefined} />
     {(!config && !configError || productId && !product && !productError || !productId && !cartReady) ? <Loading />
-      : !items.length && !productError ? <Empty title="No items selected" link="/shop" action="Shop the collection" />
+      : !items.length && !productError && !cartError ? <Empty title="No items selected" link="/shop" action="Shop the collection" />
       : items.length > 0 && config && <form className="checkout-grid" onSubmit={pay}>
         <section className="panel"><h2>Delivery address</h2><div className="form-grid two">
           {addressFields.map(([name, label, autoComplete, maxLength]) => <Field key={name} label={label} name={name}
@@ -215,12 +233,13 @@ export function Checkout() {
         </div></section>
         <Summary items={items} delivery={config.delivery_charge}>
           <ErrorBox error={error} />
+          {stockChanged && <p className="unavailable">Stock has changed. <Link className="text-link" to={productId ? '/products/' + productId : '/bag'}>Update your selection</Link></p>}
           {config.payment_test_mode && <p className="test-payment-note">
             <strong>Razorpay test mode.</strong> Choose Netbanking and select Success on the mock bank page.
             If Checkout offers a UPI ID field, use <code>success@razorpay</code>. PhonePe QR payments require live mode.
           </p>}
           {verification ? <><button type="button" className="button primary" disabled={busy} onClick={() => verify(verification.result, verification.orderId)}>{busy ? 'Verifying…' : 'Check payment again'}</button><Link className="text-link" to={'/orders/' + verification.orderId}>View order</Link></>
-            : <button type="submit" className="button primary" disabled={busy}><LockKeyhole size={17} />{busy ? 'Payment in progress…' : 'Pay now'}</button>}
+            : <button type="submit" className="button primary" disabled={busy || stockChanged}><LockKeyhole size={17} />{busy ? 'Payment in progress…' : 'Pay now'}</button>}
           <p className="summary-note"><CreditCard size={19} /> Online payment powered by Razorpay</p>
         </Summary>
       </form>}
@@ -266,7 +285,7 @@ export function OrderPage() {
 
   function refresh() {
     reload()
-    refreshCart().catch(() => {})
+    refreshCart()
   }
 
   async function checkPayment() {

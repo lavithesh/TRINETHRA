@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { LoaderCircle, PackageOpen } from 'lucide-react'
 
 export const categories = ['Dresses', 'Sarees', 'Festive Wear']
-export const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2, minimumFractionDigits: 0 }).format(value)
+const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2, minimumFractionDigits: 0 })
+export const money = value => inr.format(value)
 export const statusText = value => ({ PENDING: 'Pending', PLACED: 'Order placed', PAID: 'Paid', PROCESSING: 'Processing',
   SHIPPED: 'Shipping', DELIVERED: 'Delivered', CANCELLED: 'Cancelled', EXPIRED: 'Expired', REVIEW: 'Payment under review' })[value] || value
 
@@ -33,6 +35,10 @@ export function Field({ label, children, ...props }) {
 }
 
 export function ProductImage({ src, name, ...props }) {
-  return src ? <img src={src} alt={name} {...props} /> : <div className="missing-image"><PackageOpen /></div>
+  const [failedSource, setFailedSource] = useState(null)
+  if (!src || failedSource === src) {
+    return <div className="missing-image" aria-hidden="true"><PackageOpen /></div>
+  }
+  return <img src={src} alt={name} decoding="async" {...props} onError={() => setFailedSource(src)} />
 }
 

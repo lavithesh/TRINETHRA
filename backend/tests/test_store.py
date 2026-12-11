@@ -89,6 +89,39 @@ class StoreTest(unittest.TestCase):
                 "house_number": "12", "street_address": "Market Road", "city": "Bengaluru",
                 "district": "Bengaluru Urban", "state": "Karnataka", "pincode": "560001", "item": item}
 
+    def test_browser_cache_applies_only_to_successful_public_catalog_reads(self):
+        self.register()
+        for path in ("/api/products", "/api/products/1", "/api/products?category=Festive+Wear"):
+            response = self.customer.get(path)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers["cache-control"], "private, max-age=30")
+            self.assertEqual(response.headers["cdn-cache-control"], "public, max-age=30")
+            self.assertNotIn("set-cookie", response.headers)
+        search = self.customer.get("/api/products?q=garnet")
+        self.assertEqual(search.headers["cache-control"], "private, max-age=30")
+        self.assertNotIn("cdn-cache-control", search.headers)
+        for path in ("/api/products?fresh=1", "/api/products/1?fresh=1"):
+            fresh = self.customer.get(path)
+            self.assertEqual(fresh.headers["cache-control"], "no-store")
+            self.assertNotIn("cdn-cache-control", fresh.headers)
+        categories = self.customer.get("/api/products/categories")
+        self.assertEqual(categories.headers["cache-control"], "private, max-age=3600")
+        for path in ("/api/products/999", "/api/products?category=invalid", "/api/cart",
+                     "/api/auth/me", "/api/orders/my-orders", "/api/admin/orders"):
+            self.assertEqual(self.customer.get(path).headers["cache-control"], "no-store")
+
+    def test_bag_quantity_can_be_reduced_after_stock_changes(self):
+        auth = {"X-CSRF-Token": self.register().json()["csrf"]}
+        item = self.customer.post("/api/cart", headers=auth, json={"product_size_id": 1, "quantity": 2}).json()[0]
+        with Session() as db:
+            db.get(ProductSize, 1).stock = 0
+            db.commit()
+        path = "/api/cart/" + str(item["id"])
+        reduced = self.customer.put(path, headers=auth, json={"quantity": 1})
+        self.assertEqual(reduced.status_code, 200)
+        self.assertEqual(reduced.json()[0]["quantity"], 1)
+        self.assertEqual(self.customer.put(path, headers=auth, json={"quantity": 2}).status_code, 409)
+
     def test_checkout_payment_mode(self):
         self.assertTrue(self.customer.get("/api/health").json()["payment_test_mode"])
         with patch("app.main.settings.razorpay_key_id", "rzp_live_fixture"):
