@@ -145,15 +145,28 @@ function loadCheckout() {
 }
 
 function openPayment(data, user, name, phone, onResult, onError, onDismiss) {
+  const digits = phone.replace(/\D/g, '')
+  const contact = /^[6-9][0-9]{9}$/.test(digits) ? '+91' + digits : '+' + digits
   const checkout = new window.Razorpay({
     key: data.key, order_id: data.razorpay_order_id, amount: data.amount, currency: data.currency,
     name: 'TRINETHRA', image: new URL('/logo.webp', window.location.origin).href,
-    prefill: { name, email: user.email, contact: phone },
+    prefill: { name, email: user.email, contact },
+    config: {
+      display: {
+        sequence: ['upi', 'netbanking'],
+        preferences: { show_default_blocks: true },
+      },
+    },
     theme: { color: '#5b2336' },
     handler: onResult,
     modal: { ondismiss: onDismiss },
   })
-  checkout.on('payment.failed', () => onError('Payment failed. Choose another payment method or try again.'))
+  checkout.on('payment.failed', ({ error } = {}) => {
+    const description = typeof error?.description === 'string' && error.description.trim()
+    const reference = error?.metadata?.payment_id || data.razorpay_order_id
+    const detail = description || 'Payment failed. Choose another payment method or try again.'
+    onError(`${detail} Payment reference: ${reference}`)
+  })
   checkout.open()
 }
 
@@ -226,7 +239,7 @@ export function Checkout() {
       }
       attempt.current.expires = Date.parse(data.expires_at)
       openPayment(data, user, values.customer_name, values.phone, result => verify(result, data.order_id),
-        setError, () => { setBusy(false); setError('Payment window closed. You can try again.') })
+        setError, () => { setBusy(false); setError(current => current || 'Payment window closed. You can try again.') })
     } catch (error) {
       if (error.response?.status === 409) {
         if (productId) reloadProduct()
