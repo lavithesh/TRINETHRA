@@ -30,6 +30,15 @@ class Settings(BaseSettings):
     razorpay_webhook_secret: str = ""
     delivery_charge: Decimal = Decimal("0")
 
+    @property
+    def payment_mode(self) -> str:
+        if self.razorpay_key_secret:
+            if self.razorpay_key_id.startswith("rzp_live_"):
+                return "live"
+            if self.razorpay_key_id.startswith("rzp_test_"):
+                return "test"
+        return "unavailable"
+
 
 settings = Settings()
 if settings.app_env == "production" and (

@@ -49,7 +49,7 @@ def owned_order(db, user_id, order_id):
 
 
 def gateway():
-    if not settings.razorpay_key_id or not settings.razorpay_key_secret:
+    if settings.payment_mode == "unavailable":
         raise HTTPException(503, "Online payments are currently unavailable.")
     return razorpay.Client(auth=(settings.razorpay_key_id, settings.razorpay_key_secret))
 

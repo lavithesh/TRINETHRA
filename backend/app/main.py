@@ -40,7 +40,8 @@ def health(db=Depends(database)):
     return {
         "status": "ok",
         "delivery_charge": settings.delivery_charge,
-        "payment_test_mode": settings.razorpay_key_id.startswith("rzp_test_"),
+        "payment_test_mode": settings.payment_mode == "test",
+        "payment_mode": settings.payment_mode,
     }
 
 

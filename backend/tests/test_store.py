@@ -174,9 +174,15 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(self.customer.post("/api/auth/register", headers=ORIGIN, json=data).status_code, 201)
 
     def test_checkout_payment_mode(self):
-        self.assertTrue(self.customer.get("/api/health").json()["payment_test_mode"])
+        health = self.customer.get("/api/health").json()
+        self.assertTrue(health["payment_test_mode"])
+        self.assertEqual(health["payment_mode"], "test")
         with patch("app.main.settings.razorpay_key_id", "rzp_live_fixture"):
-            self.assertFalse(self.customer.get("/api/health").json()["payment_test_mode"])
+            health = self.customer.get("/api/health").json()
+            self.assertFalse(health["payment_test_mode"])
+            self.assertEqual(health["payment_mode"], "live")
+            with patch("app.main.settings.razorpay_key_secret", ""):
+                self.assertEqual(self.customer.get("/api/health").json()["payment_mode"], "unavailable")
 
     def test_auth_catalog_and_cart(self):
         self.assertEqual(self.customer.get("/api/admin/dashboard").status_code, 401)

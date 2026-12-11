@@ -191,6 +191,7 @@ export function Checkout() {
   const items = productId ? (size && Number.isInteger(quantity) && quantity > 0 && quantity <= 20
     ? [{ name: product.name, price: product.selling_price, quantity, stock: size.stock }] : []) : cart
   const stockChanged = items.some(item => item.quantity > item.stock)
+  const paymentUnavailable = config?.payment_mode === 'unavailable'
 
   async function verify(result, orderId) {
     setBusy(true)
@@ -206,7 +207,7 @@ export function Checkout() {
 
   async function pay(event) {
     event.preventDefault()
-    if (busy || stockChanged) return
+    if (busy || stockChanged || paymentUnavailable) return
     setError('')
     setBusy(true)
     const values = Object.fromEntries(new FormData(event.currentTarget))
@@ -253,12 +254,10 @@ export function Checkout() {
         <Summary items={items} delivery={config.delivery_charge}>
           <ErrorBox error={error} />
           {stockChanged && <p className="unavailable">Stock has changed. <Link className="text-link" to={productId ? '/products/' + productId : '/bag'}>Update your selection</Link></p>}
-          {config.payment_test_mode && <p className="test-payment-note">
-            <strong>Razorpay test mode.</strong> Choose Netbanking and select Success on the mock bank page.
-            If Checkout offers a UPI ID field, use <code>success@razorpay</code>. PhonePe QR payments require live mode.
-          </p>}
+          {config.payment_test_mode && <p className="test-payment-note">Test checkout. No money will be charged.</p>}
+          {paymentUnavailable && <p className="unavailable" role="status">Online payments are temporarily unavailable. Please try again later.</p>}
           {verification ? <><button type="button" className="button primary" disabled={busy} onClick={() => verify(verification.result, verification.orderId)}>{busy ? 'Verifying…' : 'Check payment again'}</button><Link className="text-link" to={'/orders/' + verification.orderId}>View order</Link></>
-            : <button type="submit" className="button primary" disabled={busy || stockChanged}><LockKeyhole size={17} />{busy ? 'Payment in progress…' : 'Pay now'}</button>}
+            : <button type="submit" className="button primary" disabled={busy || stockChanged || paymentUnavailable}><LockKeyhole size={17} />{busy ? 'Payment in progress…' : 'Pay now'}</button>}
           <p className="summary-note"><CreditCard size={19} /> Online payment powered by Razorpay</p>
         </Summary>
       </form>}
